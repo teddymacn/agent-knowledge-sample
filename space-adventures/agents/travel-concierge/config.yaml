@@ -1,0 +1,58 @@
+# Synthetic runtime configuration for the Teddy's Space Adventures concierge.
+# No real credentials, endpoints, customer data, or model providers are used.
+# The demo runtime is a deterministic scripted simulation: no LLM is called.
+
+agent:
+  id: travel-concierge
+  name: Teddy's Space Adventures Travel Concierge
+  version: "1.0.0"
+  environment: synthetic-demo
+
+instructions:
+  file: instructions.md
+  load: always
+
+model:
+  provider: scripted-offline-simulation
+  name: deterministic-scripted-runtime
+  note: No LLM is called; the demo replays scripted tool calls.
+
+skills:
+  directory: skills
+  load: on-demand
+  enabled:
+    - choose-destination
+    - book-trip
+    - reschedule-trip
+
+knowledge:
+  bundle: ../../../space-knowledge
+  loader: backend-knowledge-loader
+  require_status: stable
+  require_human_verification: true
+  reject_stale: true
+
+tools:
+  allow:
+    - get_current_policies
+    - list_destinations
+    - get_destination
+    - check_availability
+    - get_booking
+    - book_trip
+    - reschedule_trip
+    - request_supervisor_approval
+  deny:
+    - decide_approval
+    - record_supervisor_decision
+    - edit_policy
+    - edit_destination
+
+approvals:
+  store: backend-approval-store
+  approver_role: supervisor
+  agent_can_self_approve: false
+
+session:
+  authentication: backend-session
+  customer_id_source: authenticated-session

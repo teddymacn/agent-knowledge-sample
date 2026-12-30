@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where should an agent's knowledge live?</title>
+<style>
+  :root{
+    --paper:#f7f1e6; --card:#fffdf8; --ink:#1f2b2c; --muted:#5d6866;
+    --line:#d9cebc; --line-strong:#bfb29c;
+    --teal:#0d6b64; --teal-soft:#e2f0ed; --teal-line:#8fc2ba;
+    --terracotta:#b45534; --terracotta-soft:#f8e5db; --terracotta-line:#e0a88f;
+    --ochre:#a86e17; --ochre-soft:#f8ecd3; --ochre-line:#dfc084;
+    --blue:#2c5a76; --blue-soft:#e6eff5; --blue-line:#9dbbd0;
+    --shadow:0 10px 30px rgba(60,45,20,.08);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  body{padding:44px 52px 40px}
+  .page{max-width:1600px;margin:0 auto}
+  .top{display:flex;justify-content:space-between;align-items:flex-end;gap:32px;margin-bottom:26px}
+  .eyebrow{font-size:13px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--teal);margin:0 0 10px}
+  h1{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-size:44px;line-height:1.08;letter-spacing:-.015em;margin:0 0 10px}
+  .sub{font-size:17px;line-height:1.45;color:var(--muted);margin:0;max-width:900px}
+  .legend{display:flex;gap:18px;align-items:center;font-size:13px;color:var(--muted);white-space:nowrap;padding-bottom:6px}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .dot.t{background:var(--teal)} .dot.c{background:var(--terracotta)} .dot.b{background:var(--blue)}
+
+  .columns{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+  .role{border-radius:20px;padding:22px 22px 20px;box-shadow:var(--shadow);border:1.5px solid var(--line)}
+  .role.coding{background:linear-gradient(180deg,#f1faf8 0%,#fbfdfc 100%);border-color:var(--teal-line)}
+  .role.biz{background:linear-gradient(180deg,#fdf4ee 0%,#fffdfb 100%);border-color:var(--terracotta-line)}
+  .role-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:16px}
+  .role-title{font-family:Georgia,serif;font-size:25px;font-weight:700;margin:0 0 3px}
+  .role-sub{font-size:14.5px;color:var(--muted);margin:0}
+  .owner{font-size:12.5px;font-weight:700;padding:6px 10px;border-radius:999px;white-space:nowrap;line-height:1.2;text-align:right}
+  .coding .owner{background:var(--teal-soft);color:#084c47;border:1px solid var(--teal-line)}
+  .biz .owner{background:var(--terracotta-soft);color:#7c361d;border:1px solid var(--terracotta-line)}
+  .layer{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 15px 12px;position:relative}
+  .layer + .layer{margin-top:10px}
+  .layer::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:0 4px 4px 0}
+  .coding .layer::before{background:var(--teal)}
+  .biz .layer::before{background:var(--terracotta)}
+  .layer .meta{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:4px}
+  .tag{font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .who{font-size:11.5px;color:var(--muted);font-weight:600}
+  .layer h3{font-size:16.5px;line-height:1.25;margin:0 0 3px;font-weight:800}
+  .layer p{font-size:13.8px;line-height:1.4;color:#3c4846;margin:0}
+  .layer p em{font-style:normal;color:var(--muted)}
+  .arrow-row{display:flex;align-items:center;gap:10px;margin:10px 0;color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.04em}
+  .arrow-row .ln{height:1px;flex:1;background:var(--line-strong)}
+
+  .shared{margin-top:24px;border-radius:20px;border:2px solid var(--blue-line);background:linear-gradient(180deg,#eef5fa 0%,#fbfdff 100%);box-shadow:var(--shadow);padding:20px 24px 18px;position:relative}
+  .shared-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:12px}
+  .shared h2{font-family:Georgia,serif;font-size:26px;margin:0 0 3px}
+  .shared .role-sub{font-size:14.5px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .chip{font-size:12px;font-weight:800;padding:6px 10px;border-radius:999px;border:1px solid var(--blue-line);background:#fff;color:var(--blue);white-space:nowrap}
+  .chip.okf{background:var(--ochre-soft);border-color:var(--ochre-line);color:#744b0c}
+  .wiki-grid{display:grid;grid-template-columns:1.15fr 1fr 1.15fr;gap:12px}
+  .wiki-col{background:#fff;border:1px solid var(--line);border-radius:13px;padding:12px 14px}
+  .wiki-col h4{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--blue);margin:0 0 5px}
+  .wiki-col p{font-size:13.8px;line-height:1.42;margin:0;color:#33413f}
+  .connectors{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin:8px 0 2px}
+  .conn{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800;color:var(--ink)}
+  .conn .line{flex:1;height:2px;border-top:2px dashed var(--blue-line)}
+  .conn .up{font-size:15px;color:var(--blue)}
+  .conn .read{font-size:12px;font-weight:600;color:var(--muted);margin-left:2px}
+
+  .policy{margin-top:22px;border-radius:16px;background:#1f2b2c;color:#f8f4ea;padding:16px 22px;display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}
+  .policy .badge{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;background:#f8ecd3;color:#6e4709;border-radius:999px;padding:7px 11px;white-space:nowrap}
+  .policy p{margin:0;font-size:14.5px;line-height:1.45}
+  .policy strong{color:#fff}
+  .policy .subline{display:block;color:#cfd8d4;font-size:13px;margin-top:3px}
+  .example{margin-top:12px;font-size:13.5px;line-height:1.42;color:#3d4b49;background:#fffaf0;border:1px dashed var(--ochre-line);border-radius:12px;padding:10px 14px}
+  .example strong{color:#744b0c}
+
+  @media (max-width:1000px){
+    body{padding:24px 18px}
+    .top{flex-direction:column;align-items:flex-start}
+    .legend{white-space:normal;flex-wrap:wrap}
+    h1{font-size:34px}
+    .columns{grid-template-columns:1fr}
+    .wiki-grid{grid-template-columns:1fr}
+    .connectors{grid-template-columns:1fr}
+    .policy{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top">
+    <div>
+      <p class="eyebrow">Agent knowledge · architecture</p>
+      <h1>Where should an agent’s knowledge live?</h1>
+      <p class="sub">One shared source of truth, two agent roles, four layers of knowledge. The layer, owner and load model change with the kind of knowledge — and the application, not the text, enforces permissions.</p>
+    </div>
+    <div class="legend" aria-hidden="true">
+      <span><i class="dot t"></i>build-time</span>
+      <span><i class="dot c"></i>run-time</span>
+      <span><i class="dot b"></i>shared knowledge</span>
+    </div>
+  </div>
+
+  <div class="columns">
+    <section class="role coding" aria-label="Coding agent: builds the application">
+      <div class="role-head">
+        <div>
+          <h2 class="role-title">Coding agent</h2>
+          <p class="role-sub">builds the application · development environment</p>
+        </div>
+        <div class="owner">Owned by<br>engineering</div>
+      </div>
+
+      <div class="layer">
+        <div class="meta"><span class="tag">Always on · role instructions</span><span class="who">Engineering</span></div>
+        <h3>Agent instructions / system prompt</h3>
+        <p>Who the agent is, how it works, tools, safety and coding conventions. Lives in the harness or bot configuration — not in the repo.</p>
+      </div>
+      <div class="arrow-row"><span class="ln"></span>loaded on demand<span class="ln"></span></div>
+      <div class="layer">
+        <div class="meta"><span class="tag">On demand · procedures</span><span class="who">Capability owners</span></div>
+        <h3>Agent Skills</h3>
+        <p>How to perform a reusable task: render tables or diagrams, write QA checks, implement and test a workflow. Metadata loads first; <code>SKILL.md</code> and references only when triggered.</p>
+      </div>
+      <div class="arrow-row"><span class="ln"></span>project context<span class="ln"></span></div>
+      <div class="layer">
+        <div class="meta"><span class="tag">Always on · project router</span><span class="who">Repo maintainers</span></div>
+        <h3>AGENTS.md + docs</h3>
+        <p>How to work in <em>this</em> repo: build/test commands, conventions, where to start, links to docs and the skills index. Lives beside the code.</p>
+      </div>
+    </section>
+
+    <section class="role biz" aria-label="Business agent: runs inside the application">
+      <div class="role-head">
+        <div>
+          <h2 class="role-title">Business agent</h2>
+          <p class="role-sub">runs inside the application · production runtime</p>
+        </div>
+        <div class="owner">Product &amp; domain owners;<br>engineering &amp; security govern execution</div>
+      </div>
+
+      <div class="layer">
+        <div class="meta"><span class="tag">Always on · role instructions</span><span class="who">Product / domain</span></div>
+        <h3>Agent instructions / system prompt</h3>
+        <p>Mission, tone, boundaries, approval rules and privacy constraints for this role. Part of the product’s runtime configuration.</p>
+      </div>
+      <div class="arrow-row"><span class="ln"></span>loaded on demand<span class="ln"></span></div>
+      <div class="layer">
+        <div class="meta"><span class="tag">On demand · procedures</span><span class="who">Business / capability owners</span></div>
+        <h3>Agent Skills</h3>
+        <p>How to choose a destination, book or reschedule a trip, or handle a special request. A separate skill library from the coding agent’s.</p>
+      </div>
+      <div class="arrow-row"><span class="ln"></span>team context<span class="ln"></span></div>
+      <div class="layer">
+        <div class="meta"><span class="tag">Context · workspace scope</span><span class="who">Team / product</span></div>
+        <h3>Workspace or team instructions</h3>
+        <p>Team-specific conventions and context. Usually no repo <code>AGENTS.md</code>; runtime agents rely on role instructions, skills and shared knowledge.</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="connectors" aria-hidden="true">
+    <div class="conn"><span class="up">↓</span><span>reads to implement &amp; test</span><span class="line"></span></div>
+    <div class="conn"><span class="line"></span><span>reads to apply &amp; handle</span><span class="up">↓</span></div>
+  </div>
+
+  <section class="shared" aria-label="LLM Wiki: shared authoritative knowledge">
+    <div class="shared-head">
+      <div>
+        <h2>LLM Wiki — one shared source of truth</h2>
+        <p class="role-sub">durable, evolving knowledge about the domain, system or organisation · different permissions for each role</p>
+      </div>
+      <div class="chips"><span class="chip okf">OKF = one proposed format</span><span class="chip">index + links, not always-on</span></div>
+    </div>
+    <div class="wiki-grid">
+      <div class="wiki-col">
+        <h4>What lives here</h4>
+        <p>Policies, schemas, metric definitions, product facts, runbooks and decisions that agents must not independently redefine.</p>
+      </div>
+      <div class="wiki-col">
+        <h4>What it adds</h4>
+        <p>Provenance, trust tiers, freshness, ownership and retirement — so an agent-maintained corpus stays reviewable.</p>
+      </div>
+      <div class="wiki-col">
+        <h4>Who owns it</h4>
+        <p>Domain / data owners. Agents propose and update; humans verify. One authoritative policy, many role-specific uses.</p>
+      </div>
+    </div>
+    <p class="example"><strong>Example — Teddy’s Space Adventures:</strong> the booking and safety policies live once in the wiki. The coding skill says how to implement and test them; the concierge skill says how to plan, book and reschedule a trip. Neither role redefines the policy.</p>
+  </section>
+
+  <footer class="policy">
+    <span class="badge">Policy ≠ enforcement</span>
+    <p><strong>Prompts, docs, skills and the wiki describe what should happen.</strong> The application and runtime enforce access, approvals, secrets and audit. No prompt, skill or wiki entry grants permission.
+      <span class="subline">A system prompt can state a boundary; only code and permissions can hold it.</span>
+    </p>
+  </footer>
+</div>
+</body>
+</html>
