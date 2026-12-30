@@ -145,6 +145,16 @@ An approval is valid only when it is approved, matches the action kind
 departure date, and sorted traveller ids for a booking; booking id and new
 departure date for a reschedule).
 
+**Approvals are single-use.** `ApprovalStore.consume` marks an approval with
+`consumed_by` (the booking id it confirmed) and `consumed_on` (the date) only
+after a booking or reschedule actually succeeds. Failed validation, denied
+requests, pending requests, and rejected decisions do not consume an
+approval. `_check_approval` rejects an already-consumed approval with
+`reason_code: approval_already_used`, so replaying the same approval with
+identical parameters cannot create a second booking or reschedule; an
+identical reschedule replay is also refused by the `same_departure` check.
+A new high-value action needs a new supervisor approval request.
+
 ## Security and privacy notes
 
 - The session's `customer_id` is injected by the runtime gateway; the agent

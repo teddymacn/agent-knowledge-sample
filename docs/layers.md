@@ -180,18 +180,21 @@ approval step, with no skill or code edit.
 
 RAG and an LLM Wiki solve different problems and are complementary:
 
-- **RAG** chunks and embeds a large corpus, retrieves the top-k similar
-  chunks at query time, and lets the model synthesize an answer. It is good
-  for long-tail, unstructured, rapidly changing content and discovery-style
-  questions, where re-deriving knowledge per query is acceptable.
+- **RAG** chunks a large corpus, indexes it for retrieval — lexical
+  (BM25/keyword), vector (embeddings), or hybrid; embeddings are common but
+  not mandatory — retrieves the top-k chunks at query time, and lets the
+  model synthesize an answer. It is good for long-tail, unstructured, rapidly
+  changing content and discovery-style questions, where re-deriving knowledge
+  per query is acceptable.
 - **An LLM Wiki** curates a smaller set of versioned, interlinked concepts
   with explicit ownership, provenance, trust, and freshness. It is good for
   high-value core facts that are reused often and where errors are costly:
   policies, schemas, definitions, destinations, runbooks.
 
-The sample implements no RAG. In a real deployment the concierge could use
-RAG over brochures, FAQs, and logs while destinations and booking/safety
-policies stay in `space-knowledge/` and the backend enforces constraints.
+The sample implements no RAG (no lexical, vector, or hybrid retrieval index).
+In a real deployment the concierge could use RAG over brochures, FAQs, and
+logs while destinations and booking/safety policies stay in `space-knowledge/`
+and the backend enforces constraints.
 Read the full comparison in [`rag-vs-wiki.md`](rag-vs-wiki.md).
 
 ## OKF is optional

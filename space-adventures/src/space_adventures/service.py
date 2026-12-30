@@ -64,6 +64,8 @@ class Approval:
     supervisor_id: str
     supervisor_role: str = "supervisor"
     status: str = "approved"
+    consumed_by: Optional[str] = None
+    consumed_on: Optional[str] = None
 
 
 class ApprovalStore:
@@ -155,6 +157,21 @@ class ApprovalStore:
             "approved_amount_credits": approval.approved_amount_credits,
             "details": dict(approval.details),
         }
+
+    def consume(self, approval_id: str, *, consumed_by: str, consumed_on: str) -> Approval:
+        """Mark an approval as used by one successful action.
+
+        Approvals are single-use: the backend calls this only after a booking
+        or reschedule has actually succeeded.
+        """
+        approval = self._approvals.get(approval_id)
+        if approval is None:
+            raise KeyError("unknown approval: %s" % approval_id)
+        if approval.consumed_by is not None:
+            raise ValueError("approval %s was already consumed by %s" % (approval_id, approval.consumed_by))
+        approval.consumed_by = consumed_by
+        approval.consumed_on = consumed_on
+        return approval
 
     def get_request(self, request_id: str) -> Optional[ApprovalRequest]:
         return self._requests.get(request_id)
@@ -459,6 +476,10 @@ class SpaceAdventuresService:
             }
         )
         self.bookings[booking.booking_id] = booking
+        if used_approval is not None:
+            self.approvals.consume(
+                used_approval, consumed_by=booking.booking_id, consumed_on=today.isoformat()
+            )
         self._audit(
             "book_trip",
             "confirmed",
@@ -586,6 +607,10 @@ class SpaceAdventuresService:
                 "safety_policy_version": safety.version,
             }
         )
+        if used_approval is not None:
+            self.approvals.consume(
+                used_approval, consumed_by=booking.booking_id, consumed_on=today.isoformat()
+            )
         self._audit(
             "reschedule_trip",
             "rescheduled",
@@ -1047,6 +1072,12 @@ class SpaceAdventuresService:
             return ("invalid_approval", "Approval id %r is not recorded." % approval_id)
         if approval.status != "approved":
             return ("invalid_approval", "Approval %s is not approved." % approval_id)
+        if approval.consumed_by is not None:
+            return (
+                "approval_already_used",
+                "Approval %s was already used by %s on %s; each approval is single-use."
+                % (approval_id, approval.consumed_by, approval.consumed_on),
+            )
         if approval.kind != kind:
             return ("invalid_approval", "Approval %s is for a different action." % approval_id)
         if approval.customer_id != customer_id:

@@ -3,6 +3,7 @@
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -17,12 +18,60 @@ from support import (  # noqa: E402
     replace_once,
 )
 
-from space_adventures.knowledge import KnowledgeError, load_bundle  # noqa: E402
+from space_adventures.knowledge import KnowledgeError, load_bundle, parse_timestamp  # noqa: E402
 
 BOOKING_POLICY = Path("policies") / "booking-policy.md"
 SAFETY_POLICY = Path("policies") / "safety-policy.md"
 LUNAR = Path("destinations") / "lunar-lagoon.md"
 TITAN = Path("destinations") / "titan-ice-caves.md"
+
+GENERATED_AT = "2026-12-29T10:00:00Z"
+VERIFIED_AT = "2026-12-29T16:00:00Z"
+LOG_DATE = "2026-12-29"
+
+
+def apply_reviewed_threshold_publish(root: Path) -> None:
+    """Apply the same reviewed publish the demo performs on its temp copy."""
+    policy = root / BOOKING_POLICY
+    replace_once(
+        policy,
+        "x-space-supervisor-threshold-credits: 5000",
+        "x-space-supervisor-threshold-credits: 10000",
+    )
+    replace_once(
+        policy,
+        'x-space-policy-version: "2026.11"',
+        'x-space-policy-version: "2026.12"',
+    )
+    replace_once(
+        policy,
+        'at: "2026-11-20T09:00:00Z"',
+        'at: "%s"' % GENERATED_AT,
+    )
+    replace_once(
+        policy,
+        'verified:\n  - by: human:priya-natarajan\n    at: "2026-11-21T15:30:00Z"',
+        'verified:\n  - by: human:priya-natarajan\n    at: "2026-11-21T15:30:00Z"'
+        '\n  - by: human:priya-natarajan\n    at: "%s"' % VERIFIED_AT,
+    )
+    replace_once(
+        policy,
+        "A booking above **5,000 credits** requires recorded supervisor approval",
+        "A booking above **10,000 credits** requires recorded supervisor approval",
+    )
+    replace_once(
+        policy,
+        "A booking of exactly 5,000 credits does not.",
+        "A booking of exactly 10,000 credits does not.",
+    )
+    replace_once(
+        root / "log.md",
+        "# Space Knowledge Update Log\n\n## 2026-11-23",
+        "# Space Knowledge Update Log\n\n## %s\n\n"
+        "* **Update**: Raised the supervisor approval threshold in the"
+        " [Booking Policy](policies/booking-policy.md) and published version"
+        " 2026.12 after human verification.\n\n## 2026-11-23" % LOG_DATE,
+    )
 
 
 class PolicyChangeTests(unittest.TestCase):
@@ -57,11 +106,7 @@ class PolicyChangeTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = copy_knowledge(Path(tmp))
-            replace_once(
-                root / BOOKING_POLICY,
-                "x-space-supervisor-threshold-credits: 5000",
-                "x-space-supervisor-threshold-credits: 10000",
-            )
+            apply_reviewed_threshold_publish(root)
             request = {
                 "intent": "book-trip",
                 "customer_id": "TRV-003",
@@ -85,13 +130,65 @@ class PolicyChangeTests(unittest.TestCase):
             after = changed_runtime.handle_request(request)
             self.assertEqual(after["status"], "confirmed")
             self.assertEqual(after["total_credits"], 7200)
+            self.assertEqual(after["policy_version"], "2026.12")
             self.assertFalse(any(e["layer"] == "approval" for e in after["trace"]))
+            policy_events = [e for e in after["trace"] if e["layer"] == "policy"]
+            self.assertTrue(any("version=2026.12" in e["event"] for e in policy_events))
             self.assertEqual(default_runtime.config_path, changed_runtime.config_path)
             self.assertEqual(default_runtime.instructions_path, changed_runtime.instructions_path)
             self.assertEqual(default_runtime.skills_dir, changed_runtime.skills_dir)
             skill_events = [e for e in after["trace"] if e["layer"] == "skill"]
             self.assertTrue(skill_events)
             self.assertIn("space-adventures/agents/travel-concierge/skills/book-trip/SKILL.md", skill_events[0]["file"])
+
+    def test_reviewed_policy_publish_metadata_log_and_behaviour(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = copy_knowledge(Path(tmp))
+            apply_reviewed_threshold_publish(root)
+
+            bundle = load_bundle(root, as_of=TODAY)
+            policy = bundle.booking_policy
+            self.assertEqual(policy.version, "2026.12")
+            self.assertEqual(policy.supervisor_threshold_credits, 10000)
+            self.assertEqual(policy.document.trust_tier, "human-reviewed")
+            self.assertEqual(policy.document.generated_at, datetime(2026, 12, 29, 10, 0, tzinfo=timezone.utc))
+            self.assertEqual(policy.document.generated_by, "human:zoe-quasar")
+            self.assertGreater(policy.document.stale_after, policy.document.generated_at)
+            self.assertGreater(policy.document.stale_after, parse_timestamp(TODAY, field_name="today"))
+            self.assertIn("human:priya-natarajan", policy.document.verified_by)
+            verified = policy.document.raw["verified"]
+            current = [
+                event
+                for event in verified
+                if event["by"].startswith("human:")
+                and parse_timestamp(event["at"], field_name="verified.at") >= policy.document.generated_at
+            ]
+            self.assertEqual(len(current), 1)
+            self.assertEqual(current[0]["at"], VERIFIED_AT)
+            self.assertIn("10,000 credits", policy.document.body)
+            self.assertNotIn("5,000 credits", policy.document.body)
+
+            log_text = (root / "log.md").read_text(encoding="utf-8")
+            self.assertIn("## 2026-12-29", log_text)
+            self.assertIn("2026.12", log_text)
+            self.assertIn("Booking Policy", log_text)
+            self.assertLess(log_text.index("## 2026-12-29"), log_text.index("## 2026-11-23"))
+
+            service = make_service(root)
+            result = service.book_trip(
+                "TRV-003",
+                "europa-thermal-spa",
+                "2027-01-26",
+                ["TRV-003", "TRV-001", "TRV-005"],
+                customer_confirmed=True,
+            )
+            self.assertEqual(result["status"], "confirmed")
+            self.assertEqual(result["policy_version"], "2026.12")
+            self.assertIsNone(result["approval_id"])
+            booking = service.bookings[result["booking"]["booking_id"]]
+            self.assertEqual(booking.history[-1]["policy_version"], "2026.12")
+            self.assertEqual(service.audit_log[-1]["policy_version"], "2026.12")
+            self.assertEqual(service.approvals.pending_requests(), [])
 
     def test_booking_lead_days_change_changes_eligibility(self):
         default_service = make_service()

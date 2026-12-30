@@ -10,24 +10,30 @@ difference so you can choose deliberately. See also
 
 ## How RAG works
 
-Retrieval-Augmented Generation (RAG) is a query-time pattern:
+Retrieval-Augmented Generation (RAG) is a query-time pattern. Retrieval can
+be **lexical** (BM25/keyword), **vector** (embeddings), or **hybrid**;
+embeddings are common but not mandatory.
 
 1. **Ingest** a large corpus — documents, web pages, tickets, transcripts,
    brochures, logs — and split it into chunks.
-2. **Embed** each chunk into a vector (often alongside keyword indexes) and
-   store the vectors in a search index or vector database.
-3. **Retrieve** the top-k chunks most similar to the user's question at query
-   time.
+2. **Index** the chunks for retrieval. This can be lexical (for example BM25
+   or keyword search), vector (embeddings in a vector index), or hybrid
+   (combining both). Embeddings are common but not mandatory: a RAG system
+   can retrieve lexically with no embedding model at all.
+3. **Retrieve** the top-k chunks at query time — by similarity for vector
+   retrieval, by term match and score for lexical retrieval, or by a
+   combination for hybrid retrieval.
 4. **Synthesize** an answer from those chunks, usually with citations back to
    the retrieved text.
 
 Consequences of that design:
 
-- Knowledge is **re-derived per query** from whatever chunks similarity
-  search returns. The model stitches fragments together each time instead of
-  reading a maintained synthesis.
-- **Relationships are inferred from similarity**, not curated. Two chunks
-  can be near each other in embedding space without one superseding the
+- Knowledge is **re-derived per query** from whatever chunks the retriever
+  returns (by similarity, keyword match, or a hybrid of both). The model
+  stitches fragments together each time instead of reading a maintained
+  synthesis.
+- **Relationships are inferred from similarity or term match**, not curated.
+  Two chunks can be ranked near each other without one superseding the
   other, and contradictions are not resolved by structure.
 - **Provenance and freshness are not standardized.** Citations point at
   chunks, but there is usually no built-in notion of who verified a claim,
@@ -84,9 +90,10 @@ They are **complementary**, not competitors:
 
 ## In this sample
 
-The sample deliberately implements **no RAG**: there are no embeddings, no
-vector database, no retrieval service, and no external calls. Everything is
-offline Python standard library.
+The sample deliberately implements **no RAG**: there are no retrieval indexes
+of any kind (lexical, vector, or hybrid), no embeddings or vector database,
+no retrieval service, and no external calls. Everything is offline Python
+standard library.
 
 In a real deployment of Teddy's Space Adventures, the concierge could use
 RAG over unstructured material — destination brochures, FAQs, traveller

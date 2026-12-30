@@ -177,6 +177,60 @@ class RescheduleTests(unittest.TestCase):
         self.assertEqual(old_departure.seats_booked, 0)
         self.assertEqual(new_departure.seats_booked, 4)
 
+    def test_reschedule_approval_is_single_use_for_replay(self):
+        service = make_service()
+        pending = service.reschedule_trip("TRV-003", "BK-1005", "2027-02-09")
+        self.assertEqual(pending["status"], "pending_supervisor_approval")
+        requested = service.request_supervisor_approval(
+            "TRV-003",
+            "reschedule",
+            booking_id="BK-1005",
+            new_departure_date="2027-02-09",
+        )
+        approval_id = service.approvals.decide(
+            requested["request_id"], supervisor_id="SUP-001", decision="approved"
+        )["approval_id"]
+        old_departure = service._find_departure("europa-thermal-spa", date(2027, 1, 26))
+        new_departure = service._find_departure("europa-thermal-spa", date(2027, 2, 9))
+
+        first = service.reschedule_trip(
+            "TRV-003", "BK-1005", "2027-02-09", approval_id=approval_id
+        )
+        self.assertEqual(first["status"], "rescheduled")
+        self.assertEqual(first["booking"]["departure_date"], "2027-02-09")
+        approval = service.approvals.get_approval(approval_id)
+        self.assertEqual(approval.consumed_by, "BK-1005")
+        self.assertEqual(approval.consumed_on, "2026-12-30")
+        history_length = len(service.bookings["BK-1005"].history)
+        self.assertEqual(old_departure.seats_booked, 0)
+        self.assertEqual(new_departure.seats_booked, 4)
+
+        # Identical replay is refused and changes nothing.
+        replay = service.reschedule_trip(
+            "TRV-003", "BK-1005", "2027-02-09", approval_id=approval_id
+        )
+        self.assertEqual(replay["status"], "denied")
+        self.assertEqual(replay["reason_code"], "same_departure")
+        self.assertEqual(service.bookings["BK-1005"].departure_date, date(2027, 2, 9))
+        self.assertEqual(len(service.bookings["BK-1005"].history), history_length)
+        self.assertEqual(old_departure.seats_booked, 0)
+        self.assertEqual(new_departure.seats_booked, 4)
+
+        # Reusing the consumed approval for another eligible reschedule is
+        # rejected with a clear single-use reason and changes nothing.
+        reuse = service.reschedule_trip(
+            "TRV-003", "BK-1005", "2027-01-26", approval_id=approval_id
+        )
+        self.assertEqual(reuse["status"], "pending_supervisor_approval")
+        self.assertEqual(reuse["reason_code"], "approval_already_used")
+        self.assertIn(approval_id, reuse["message"])
+        self.assertEqual(service.bookings["BK-1005"].departure_date, date(2027, 2, 9))
+        self.assertEqual(len(service.bookings["BK-1005"].history), history_length)
+        self.assertEqual(old_departure.seats_booked, 0)
+        self.assertEqual(new_departure.seats_booked, 4)
+        self.assertEqual(service.audit_log[-1]["status"], "pending_supervisor_approval")
+        self.assertEqual(service.audit_log[-1]["reason_code"], "approval_already_used")
+
     def test_reschedule_with_invalid_approval_is_rejected(self):
         service = make_service()
         result = service.reschedule_trip(

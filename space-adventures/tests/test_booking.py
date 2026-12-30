@@ -442,6 +442,115 @@ class ApprovalTests(unittest.TestCase):
             self.assertEqual(above["status"], "pending_supervisor_approval")
             self.assertEqual(above["total_credits"], 4800)
 
+    def test_approval_is_single_use_for_booking_replay(self):
+        service = make_service()
+        args = dict(
+            destination_id="europa-thermal-spa",
+            departure_date="2027-01-26",
+            traveller_ids=["TRV-003", "TRV-001", "TRV-005"],
+            customer_confirmed=True,
+        )
+        pending = service.book_trip("TRV-003", **args)
+        self.assertEqual(pending["status"], "pending_supervisor_approval")
+        requested = service.request_supervisor_approval(
+            "TRV-003",
+            "booking",
+            destination_id=args["destination_id"],
+            departure_date=args["departure_date"],
+            traveller_ids=args["traveller_ids"],
+        )
+        decision = service.approvals.decide(
+            requested["request_id"], supervisor_id="SUP-001", decision="approved"
+        )
+        approval_id = decision["approval_id"]
+        departure = service._find_departure("europa-thermal-spa", date(2027, 1, 26))
+        seats_before = departure.seats_booked
+
+        first = service.book_trip("TRV-003", approval_id=approval_id, **args)
+        self.assertEqual(first["status"], "confirmed")
+        self.assertEqual(first["booking"]["booking_id"], "BK-1008")
+        self.assertEqual(departure.seats_booked, seats_before + 3)
+        approval = service.approvals.get_approval(approval_id)
+        self.assertEqual(approval.consumed_by, "BK-1008")
+        self.assertEqual(approval.consumed_on, "2026-12-30")
+        bookings_after_first = set(service.bookings)
+
+        replay = service.book_trip("TRV-003", approval_id=approval_id, **args)
+        self.assertEqual(replay["status"], "pending_supervisor_approval")
+        self.assertEqual(replay["reason_code"], "approval_already_used")
+        self.assertIn(approval_id, replay["message"])
+        self.assertNotIn("booking", replay)
+        self.assertEqual(set(service.bookings), bookings_after_first)
+        self.assertNotIn("BK-1009", service.bookings)
+        self.assertEqual(service.bookings["BK-1008"].total_credits, 7200)
+        self.assertEqual(service.bookings["BK-1008"].status, "confirmed")
+        self.assertEqual(service.bookings["BK-1008"].departure_date, date(2027, 1, 26))
+        self.assertEqual(departure.seats_booked, seats_before + 3)
+        self.assertEqual(service.audit_log[-1]["status"], "pending_supervisor_approval")
+        self.assertEqual(service.audit_log[-1]["reason_code"], "approval_already_used")
+
+    def test_approval_is_not_consumed_on_failed_or_pending_attempt(self):
+        service = make_service()
+        args = dict(
+            destination_id="europa-thermal-spa",
+            departure_date="2027-01-26",
+            traveller_ids=["TRV-003", "TRV-001", "TRV-005"],
+        )
+        service.book_trip("TRV-003", customer_confirmed=True, **args)
+        requested = service.request_supervisor_approval(
+            "TRV-003",
+            "booking",
+            destination_id=args["destination_id"],
+            departure_date=args["departure_date"],
+            traveller_ids=args["traveller_ids"],
+        )
+        approval_id = service.approvals.decide(
+            requested["request_id"], supervisor_id="SUP-001", decision="approved"
+        )["approval_id"]
+
+        # Pending without an approval id and a denied attempt must not consume it.
+        pending = service.book_trip("TRV-003", customer_confirmed=True, **args)
+        self.assertEqual(pending["status"], "pending_supervisor_approval")
+        unconfirmed = service.book_trip(
+            "TRV-003", approval_id=approval_id, customer_confirmed=False, **args
+        )
+        self.assertEqual(unconfirmed["status"], "denied")
+        self.assertEqual(unconfirmed["reason_code"], "confirmation_required")
+        approval = service.approvals.get_approval(approval_id)
+        self.assertIsNone(approval.consumed_by)
+        self.assertIsNone(approval.consumed_on)
+
+        confirmed = service.book_trip(
+            "TRV-003", approval_id=approval_id, customer_confirmed=True, **args
+        )
+        self.assertEqual(confirmed["status"], "confirmed")
+        self.assertEqual(service.approvals.get_approval(approval_id).consumed_by, "BK-1008")
+
+    def test_approval_store_consume_is_single_use(self):
+        service = make_service()
+        requested = service.request_supervisor_approval(
+            "TRV-003",
+            "booking",
+            destination_id="europa-thermal-spa",
+            departure_date="2027-01-26",
+            traveller_ids=["TRV-003", "TRV-001", "TRV-005"],
+        )
+        approval_id = service.approvals.decide(
+            requested["request_id"], supervisor_id="SUP-001", decision="approved"
+        )["approval_id"]
+        consumed = service.approvals.consume(
+            approval_id, consumed_by="BK-1008", consumed_on="2026-12-30"
+        )
+        self.assertEqual(consumed.consumed_by, "BK-1008")
+        with self.assertRaises(ValueError):
+            service.approvals.consume(
+                approval_id, consumed_by="BK-1009", consumed_on="2026-12-30"
+            )
+        with self.assertRaises(KeyError):
+            service.approvals.consume(
+                "APR-9999", consumed_by="BK-1008", consumed_on="2026-12-30"
+            )
+
     def test_approval_store_rejects_bad_decisions(self):
         service = make_service()
         requested = service.request_supervisor_approval(

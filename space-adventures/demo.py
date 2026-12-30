@@ -60,6 +60,8 @@ def summarise(result: Mapping[str, Any]) -> str:
         parts.append("departure=%s" % booking.get("departure_date"))
     if result.get("total_credits") is not None:
         parts.append("total=%s credits" % result.get("total_credits"))
+    if result.get("policy_version"):
+        parts.append("policy_version=%s" % result.get("policy_version"))
     if result.get("approval_id"):
         parts.append("approval=%s" % result.get("approval_id"))
     if result.get("request_id"):
@@ -247,7 +249,7 @@ def main() -> int:
         )
 
         # -------------------------------------------------------------- 5
-        heading("5. Policy change without editing any skill, instruction, or code")
+        heading("5. Reviewed policy publish without editing any skill, instruction, or code")
         changed_dir = copy_knowledge(tmp_path / "changed")
         changed_policy = changed_dir / "policies" / "booking-policy.md"
         replace_once(
@@ -255,9 +257,47 @@ def main() -> int:
             "x-space-supervisor-threshold-credits: 5000",
             "x-space-supervisor-threshold-credits: 10000",
         )
+        replace_once(
+            changed_policy,
+            'x-space-policy-version: "2026.11"',
+            'x-space-policy-version: "2026.12"',
+        )
+        replace_once(
+            changed_policy,
+            'at: "2026-11-20T09:00:00Z"',
+            'at: "2026-12-29T10:00:00Z"',
+        )
+        replace_once(
+            changed_policy,
+            'verified:\n  - by: human:priya-natarajan\n    at: "2026-11-21T15:30:00Z"',
+            'verified:\n  - by: human:priya-natarajan\n    at: "2026-11-21T15:30:00Z"'
+            '\n  - by: human:priya-natarajan\n    at: "2026-12-29T16:00:00Z"',
+        )
+        replace_once(
+            changed_policy,
+            "A booking above **5,000 credits** requires recorded supervisor approval",
+            "A booking above **10,000 credits** requires recorded supervisor approval",
+        )
+        replace_once(
+            changed_policy,
+            "A booking of exactly 5,000 credits does not.",
+            "A booking of exactly 10,000 credits does not.",
+        )
+        replace_once(
+            changed_dir / "log.md",
+            "# Space Knowledge Update Log\n\n## 2026-11-23",
+            "# Space Knowledge Update Log\n\n## 2026-12-29\n\n"
+            "* **Update**: Raised the supervisor approval threshold in the"
+            " [Booking Policy](policies/booking-policy.md) and published version"
+            " 2026.12 after human verification.\n\n## 2026-11-23",
+        )
         print(
-            "  Edited only a temp copy of space-knowledge/policies/booking-policy.md:"
+            "  Reviewed publish in a temp copy of space-knowledge/policies/booking-policy.md:"
             "\n    x-space-supervisor-threshold-credits: 5000 -> 10000"
+            '\n    x-space-policy-version: "2026.11" -> "2026.12"'
+            '\n    generated.at: "2026-11-20T09:00:00Z" -> "2026-12-29T10:00:00Z"'
+            "\n    added current human verification: human:priya-natarajan at 2026-12-29T16:00:00Z"
+            "\n    prose updated to 10,000 credits; log.md entry added for 2026-12-29"
             "\n  Instructions, skills, runtime config, and backend code are unchanged."
         )
         changed_runtime = TravelConciergeRuntime(
@@ -279,7 +319,8 @@ def main() -> int:
         show_result(changed_result)
         print(
             "  NOTE: the same 7,200-credit booking is now confirmed directly, with no"
-            "\n        supervisor approval step, because the backend loaded the new threshold."
+            "\n        supervisor approval step, because the backend loaded reviewed policy"
+            "\n        version 2026.12 with the new threshold."
         )
 
     # ------------------------------------------------------------------ 6

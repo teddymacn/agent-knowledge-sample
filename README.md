@@ -37,17 +37,20 @@ See [`docs/okf.md`](docs/okf.md) and the detailed comparison in
 
 ### RAG versus an LLM Wiki
 
-RAG chunks and embeds a large corpus, retrieves top-k similar chunks at query
-time, and lets the model synthesize an answer; knowledge is re-derived per
-query and provenance/freshness are not standardized. An LLM Wiki keeps
-curated, versioned, interlinked concepts with explicit ownership, provenance,
-trust, and freshness for high-value core facts. They are complementary: use
-RAG for large, messy, fast-changing corpora and discovery Q&A, and a wiki
-for authoritative shared knowledge. **This sample does not implement RAG** —
-no embeddings, vector database, or retrieval service. In a real deployment
-the concierge could use RAG over brochures, FAQs, and logs while destinations
-and booking/safety policies live in `space-knowledge/` and the backend
-enforces constraints. Read [`docs/rag-vs-wiki.md`](docs/rag-vs-wiki.md).
+RAG splits a large corpus into chunks, indexes them for retrieval — lexical
+(BM25/keyword), vector (embeddings), or hybrid; embeddings are common but not
+mandatory — retrieves top-k chunks at query time, and lets the model
+synthesize an answer; knowledge is re-derived per query and
+provenance/freshness are not standardized. An LLM Wiki keeps curated,
+versioned, interlinked concepts with explicit ownership, provenance, trust,
+and freshness for high-value core facts. They are complementary: use RAG for
+large, messy, fast-changing corpora and discovery Q&A, and a wiki for
+authoritative shared knowledge. **This sample does not implement RAG** — no
+lexical, vector, or hybrid retrieval index, no embeddings or vector database,
+and no retrieval service. In a real deployment the concierge could use RAG
+over brochures, FAQs, and logs while destinations and booking/safety policies
+live in `space-knowledge/` and the backend enforces constraints. Read
+[`docs/rag-vs-wiki.md`](docs/rag-vs-wiki.md).
 
 ## Coding agent vs business agent
 
@@ -106,8 +109,10 @@ layer and file involved at each step:
    simulated supervisor records approval, then confirms (Nova Patel → Europa
    Thermal Spa, three travellers).
 4. Stale and invalid policies rejected by the backend loader.
-5. A policy change in a temporary copy of the knowledge bundle changing
-   backend behaviour with **no skill, instruction, or code edit**.
+5. A reviewed policy publish in a temporary copy of the knowledge bundle
+   (threshold, version, `generated`/`verified` metadata, prose, and `log.md`
+   entry) changing backend behaviour with **no skill, instruction, or code
+   edit**.
 6. Reschedules: allowed, denied by the change window, and requiring approval
    above the threshold.
 
